@@ -267,6 +267,23 @@
   .sheet textarea{width:100%;height:200px;font-family:var(--mono);font-size:11px;padding:10px;border-radius:8px;border:1px solid var(--line-2);background:var(--inputbg);color:var(--ink);resize:vertical;}
   .sheet .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
   .rem-card{margin-top:14px;}
+  .ck-card{margin-top:14px;}
+  .ck-card .rem-p{margin-bottom:10px;}
+  .ck-stats{font-family:var(--mono);font-size:11px;color:var(--ink-2);line-height:1.7;margin:2px 0 12px;}
+  .ck-q{margin:14px 0 0;}
+  .ck-q-l{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600;color:var(--ink);margin-bottom:7px;}
+  .ck-q-l span{font-family:var(--mono);font-size:9.5px;font-weight:400;letter-spacing:.06em;color:var(--ink-3);}
+  .ck-rate{display:flex;gap:6px;}
+  .ck-rate button,.ck-days button{flex:1;min-height:38px;border-radius:8px;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);font-family:var(--mono);font-size:13px;cursor:pointer;}
+  .ck-days button{font-size:11px;padding:0 2px;}
+  .ck-rate button.on,.ck-days button.on{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+  .ck-card textarea,.ck-card input{font-family:var(--ui);font-size:16px;padding:9px 10px;border:1px solid var(--line-2);border-radius:8px;background:var(--inputbg);color:var(--ink);width:100%;box-sizing:border-box;}
+  .ck-card textarea{min-height:64px;resize:vertical;line-height:1.4;}
+  .ck-days{display:flex;gap:4px;}
+  .ck-actions{display:flex;align-items:center;gap:6px;margin-top:16px;}
+  .ck-actions .ghost-btn{margin-top:0;}
+  .ck-done{font-size:13.5px;color:var(--ink-2);}
+  .ck-done b{color:var(--gain);}
   .rem-p{font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:6px 0 12px;}
   .rem-line{margin-top:6px;}
   .linkbtn{background:none;border:none;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;}
@@ -330,6 +347,8 @@
       <div class="cp-msg" id="cp-create-out"></div>
     </div>
     <div id="cp-update-wrap" hidden>
+      <h4>Client check-in</h4>
+      <div class="cp-msg" id="cp-ck"></div>
       <h4>Weekly update</h4>
       <p>Paste the update JSON from Claude. Preview first: nothing is written until you tap Apply.</p>
       <textarea id="cp-update-in" spellcheck="false" aria-label="Weekly update JSON"></textarea>
@@ -997,16 +1016,26 @@ function buildFuel(){
     +'</div>';
 }
 function buildArchive(){
-  var cks=D.checkins.slice().reverse(), out='<div class="sec-label">Weekly check-ins</div>';
-  if(!cks.length) return out+'<div class="food-empty">Your weekly check-ins with '+esc(COACH)+' will appear here.</div>';
-  cks.forEach(function(c){
-    var open=!!ui.ck[c.week], sp=c.sessionsDone!=null?c.sessionsDone+'/'+(c.sessionsPlanned||D.program.perWeek):'';
-    out+='<div class="ck-week"><div class="ck-head" role="button" tabindex="0" data-act="ck" data-w="'+esc(c.week)+'"><span class="ck-wk-name">Week '+esc(c.week)+'</span><span class="ck-wk-meta">'+(isDate(c.date)?fmtDate(c.date)+' &middot; ':'')+(c.weightAvg!=null?(+c.weightAvg).toFixed(1)+'kg':'no weigh-in')+(sp?' &middot; '+sp:'')+' '+(open?'▴':'▾')+'</span></div>';
+  var byW={}, order=[];
+  D.checkins.forEach(function(c){ if(!c||!(+c.week>0)) return; var k=+c.week; if(!byW[k]){ byW[k]={}; order.push(k); } if(c.src==='client') byW[k].client=c; else byW[k].coach=c; });
+  order.sort(function(a,b){ return b-a; });
+  var out='<div class="sec-label">Weekly check-ins</div>';
+  if(!order.length) return out+'<div class="food-empty">Your weekly check-ins with '+esc(COACH)+' will appear here.</div>';
+  order.forEach(function(w){
+    var co=byW[w].coach||{}, cl=byW[w].client||{}, c=byW[w].coach||byW[w].client;
+    var wAvg=co.weightAvg!=null?co.weightAvg:cl.weightAvg, sd=co.sessionsDone!=null?co.sessionsDone:cl.sessionsDone, spl=co.sessionsPlanned||cl.sessionsPlanned||D.program.perWeek;
+    var open=!!ui.ck[w], sp=sd!=null?sd+'/'+spl:'';
+    out+='<div class="ck-week"><div class="ck-head" role="button" tabindex="0" data-act="ck" data-w="'+esc(w)+'"><span class="ck-wk-name">Week '+esc(w)+(byW[w].client?' &#10003;':'')+'</span><span class="ck-wk-meta">'+(isDate(c.date)?fmtDate(c.date)+' &middot; ':'')+(wAvg!=null?(+wAvg).toFixed(1)+'kg':'no weigh-in')+(sp?' &middot; '+sp:'')+' '+(open?'▴':'▾')+'</span></div>';
     if(open){
       var row=function(l,v){ return '<div class="ck-stat-row"><span class="ck-stat-label">'+l+'</span><span class="ck-stat-val">'+esc(v)+'</span></div>'; };
-      out+='<div class="ck-body">'+(c.weightAvg!=null?row('Bodyweight avg',(+c.weightAvg).toFixed(1)+'kg'):'')+(sp?row('Sessions',sp):'')
-        +(c.kcalAvg!=null?row('Avg kcal / day',(+c.kcalAvg).toLocaleString()):'')+(c.proteinAvg!=null?row('Avg protein',c.proteinAvg+'g'):'')+(c.sleep?row('Sleep',c.sleep):'')
-        +(c.wins?'<div class="ck-note"><b>Wins:</b> '+esc(c.wins)+'</div>':'')+(c.flags?'<div class="ck-note"><b>Watch:</b> '+esc(c.flags)+'</div>':'')+(c.focus?'<div class="ck-note"><b>Next week:</b> '+esc(c.focus)+'</div>':'')+'</div>';
+      var kc=co.kcalAvg!=null?co.kcalAvg:cl.kcalAvg, pr=co.proteinAvg!=null?co.proteinAvg:cl.proteinAvg;
+      out+='<div class="ck-body">'+(wAvg!=null?row('Bodyweight avg',(+wAvg).toFixed(1)+'kg'):'')+(sp?row('Sessions',sp):'')+(cl.foodDays!=null?row('Food logged',cl.foodDays+' days'):'')
+        +(kc!=null?row('Avg kcal / day',(+kc).toLocaleString()):'')+(pr!=null?row('Avg protein',pr+'g'):'')+(co.sleep?row('Sleep',co.sleep):'');
+      if(cl.ratings) out+=row('Energy · sleep · stress · hunger',[cl.ratings.energy,cl.ratings.sleep,cl.ratings.stress,cl.ratings.hunger].map(function(v){ return v||'–'; }).join(' · ')+' /5');
+      if(cl.win) out+='<div class="ck-note"><b>Your win:</b> '+esc(cl.win)+'</div>';
+      if(cl.struggle) out+='<div class="ck-note"><b>Hardest:</b> '+esc(cl.struggle)+'</div>';
+      if(Array.isArray(cl.nextDays)||cl.upcoming) out+='<div class="ck-note"><b>Planned next:</b> '+esc((cl.nextDays&&cl.nextDays.length?cl.nextDays.join(', '):'no days picked')+(cl.upcoming?' · '+cl.upcoming:''))+'</div>';
+      out+=(co.wins?'<div class="ck-note"><b>Wins:</b> '+esc(co.wins)+'</div>':'')+(co.flags?'<div class="ck-note"><b>Watch:</b> '+esc(co.flags)+'</div>':'')+(co.focus?'<div class="ck-note"><b>Next week:</b> '+esc(co.focus)+'</div>':'')+'</div>';
     }
     out+='</div>';
   });
@@ -1219,7 +1248,7 @@ function render(){
     +'<div class="client-sub">since '+fmtMonY(g.startDate)+' &middot; '+g.startKg+' &rarr; '+curKg().toFixed(1)+'kg &middot; '+(BAND()?'holding '+g.bandLow+'–'+g.bandHigh+'kg':(DIR()<0?'cutting to ':'building to ')+g.goalKg+'kg')+'</div></header>'
     +'<div class="tabs" role="tablist">'+[['consistency','Consistency'],['training','Training']].map(function(t){ return '<div class="tab'+(tab===t[0]?' active':'')+'" role="tab" tabindex="0" data-act="tab" data-t="'+t[0]+'">'+t[1]+'</div>'; }).join('')+'</div>'
     +'<div class="paceline">'+paceline()+'</div>'
-    +(tab==='consistency'?reminderCard()+buildConsistency():buildTraining())
+    +(tab==='consistency'?checkinCard()+reminderCard()+buildConsistency():buildTraining())
     +note(D.notes.headline,'The big picture')
     +'<div class="updated">Last updated '+fmtDate(lastUpdated())+'</div>'+reminderLine()+photoViewer();
   var f=document.getElementById('fill');
@@ -1232,7 +1261,7 @@ function render(){
   if(ui.refocus){ var r=document.getElementById(ui.refocus); ui.refocus=null; if(r) r.focus(); }
   startDemos(); renderCoach();
 }
-function isEditing(){ var a=document.activeElement; return ui.editBw||!!ui.pend||!!(a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA/.test(a.tagName)); }
+function isEditing(){ var a=document.activeElement; return ui.editBw||!!ui.pend||!!ui.ck2||!!(a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA/.test(a.tagName)); }
 function afterEdit(){ if(pendingSnap){ var ps=pendingSnap; pendingSnap=null; /* never let an older held snapshot overwrite a newer local write */ if(!R||!R.updatedAt||!ps.updatedAt||ps.updatedAt>=R.updatedAt) setR(ps); } render(); }
 document.addEventListener('focusout',function(){ setTimeout(function(){ if(pendingSnap&&!isEditing()) afterEdit(); },60); });
 
@@ -1252,6 +1281,11 @@ function act(el,e){
   else if(a==='tab'){ tab=el.dataset.t; ui.open=null; render(); window.scrollTo(0,0); }
   else if(a==='range'){ ui.range[el.dataset.k]=el.dataset.v; render(); }
   else if(a==='ck'){ ui.ck[el.dataset.w]=!ui.ck[el.dataset.w]; render(); }
+  else if(a==='ckopen'){ ckOpen(el.dataset.ws); render(); }
+  else if(a==='ckclose'){ ui.ck2=null; ui.ckT=null; render(); }
+  else if(a==='ckrate'){ ckKeep(); ui.ck2.r[el.dataset.k]=+el.dataset.v; render(); }
+  else if(a==='ckday'){ ckKeep(); var cd=ui.ck2.days, di=cd.indexOf(el.dataset.d); if(di>=0) cd.splice(di,1); else cd.push(el.dataset.d); render(); }
+  else if(a==='cksend'){ ckSend(); }
   else if(a==='editbw'){ ui.editBw=true; render(); }
   else if(a==='day'){ var nd=addDays(fuelDay,parseInt(el.dataset.d,10)); fuelDay=nd>TODAY?TODAY:nd; render(); }
   else if(a==='delfood'){ var id=el.dataset.id; removeLog('food',function(x){return x.id===id;}); }
@@ -1299,12 +1333,14 @@ var fbApp=null, pushBusy=false, msgP=null, pushErr='';
 function remErrors(r){
   var e=[], okT=function(v){ return v==null||v===false||(typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)); };
   if(!r||typeof r!=='object'||Array.isArray(r)) return ['reminders must be an object like {"on":true,"food":"20:00"}'];
-  Object.keys(r).forEach(function(k){ if(['on','food','foodMid','train','trainAM','trainDays'].indexOf(k)<0) e.push('reminders.'+k+' is not a reminder setting (use on, foodMid, food, trainAM, train, trainDays)'); });
+  Object.keys(r).forEach(function(k){ if(['on','food','foodMid','train','trainAM','trainDays','checkin','summary','quiet'].indexOf(k)<0) e.push('reminders.'+k+' is not a reminder setting (use on, foodMid, food, trainAM, train, trainDays, checkin, summary, quiet)'); });
   if('on' in r&&typeof r.on!=='boolean') e.push('reminders.on must be true or false');
   if(!okT(r.food)) e.push('reminders.food must be a 24-hour time like "20:00", or false');
   if(!okT(r.train)) e.push('reminders.train must be a 24-hour time like "18:00", or false');
   if(!okT(r.foodMid)) e.push('reminders.foodMid must be a 24-hour time like "12:30", or false');
   if(!okT(r.trainAM)) e.push('reminders.trainAM must be a 24-hour time like "07:30", or false');
+  if(!okT(r.checkin)) e.push('reminders.checkin must be a 24-hour time like "18:00" (Sunday check-in nudge), or false');
+  ['summary','quiet'].forEach(function(k){ if(k in r&&typeof r[k]!=='boolean') e.push('reminders.'+k+' must be true or false'); });
   if(r.trainDays!=null&&(!Array.isArray(r.trainDays)||r.trainDays.some(function(d){ return DOW_SHORT.indexOf(d)<0; }))) e.push('reminders.trainDays must look like ["Mon","Wed","Fri"]');
   return e;
 }
@@ -1326,7 +1362,70 @@ function remTimes(a,b,dflt){ var t=[]; if(a) t.push(fmtClock(a)); if(b!==false) 
 function remSummary(r){ var o=[], f=remTimes(r.foodMid,r.food,'20:00'), tr=remTimes(r.trainAM,r.train,'18:00');
   if(f) o.push('food log '+f);
   if(tr&&r.trainDays&&r.trainDays.length) o.push('training days ('+r.trainDays.join(', ')+') '+tr);
+  if(r.checkin!==false) o.push('Sunday check-in '+fmtClock(r.checkin||'18:00'));
   return o.join(' · ')||'none set'; }
+/* ---------------- weekly check-in (client fills it in; Sunday, open Sat–Tue) ---------------- */
+var CK_RATE=[['energy','Energy','1 flat · 5 great'],['sleep','Sleep','1 poor · 5 great'],['stress','Stress','1 calm · 5 very stressed'],['hunger','Hunger','1 never hungry · 5 always']];
+var WEEKDAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function ckWeekNo(ws){ return Math.floor(diffDays(startWeek(),ws)/7)+1; }
+/* Which week the card is for today: this week on Sat/Sun, last week on Mon/Tue, none mid-week. */
+function ckTarget(){ var d=dow(TODAY), ws=weekStart(TODAY); if(d==='Mon'||d==='Tue') ws=addDays(ws,-7); else if(d!=='Sat'&&d!=='Sun') return null;
+  return ws>=startWeek()&&D.goal.startDate<=TODAY?ws:null; }
+function clientCk(ws){ return D.checkins.filter(function(c){ return c&&c.src==='client'&&c.ws===ws; }).pop()||null; }
+function ckStats(ws){
+  var end=addDays(ws,6); if(end>TODAY) end=TODAY; var days=[]; for(var d=ws; d<=end; d=addDays(d,1)) days.push(d);
+  var trained={}; D.sessions.concat(D.liftLog).forEach(function(x){ if(x&&x.date) trained[x.date]=1; });
+  var photo={}; photoEntries('food').forEach(function(p){ photo[p.date]=1; });
+  var byd={}; D.food.forEach(function(f){ if(!byd[f.date]) byd[f.date]={k:0,p:0}; byd[f.date].k+=(+f.kcal||0); byd[f.date].p+=(+f.protein||0); });
+  var fd=days.filter(function(d){ return byd[d]; }), wbw=D.bw.filter(function(b){ return b.date>=ws&&b.date<=addDays(ws,6); }).map(function(b){ return b.kg; });
+  return { days:days.length, sessionsDone:days.filter(function(d){ return trained[d]; }).length, sessionsPlanned:D.program.perWeek,
+    foodDays:days.filter(function(d){ return byd[d]||photo[d]; }).length,
+    kcalAvg:fd.length?Math.round(avg(fd.map(function(d){ return byd[d].k; }))/10)*10:null,
+    proteinAvg:fd.length?Math.round(avg(fd.map(function(d){ return byd[d].p; }))):null,
+    weightAvg:wbw.length?r1(avg(wbw)):null };
+}
+function ckStatLine(st){ return st.sessionsDone+'/'+st.sessionsPlanned+' sessions &middot; food logged '+st.foodDays+'/'+st.days+' days'+(st.proteinAvg!=null?' &middot; protein avg '+st.proteinAvg+'g':'')+(st.weightAvg!=null?' &middot; '+st.weightAvg.toFixed(1)+'kg avg':' &middot; no weigh-in yet'); }
+function ckKeep(){ if(!ui.ckT) ui.ckT={}; ['kg','win','str','up'].forEach(function(k){ var e=document.getElementById('ck-'+k); if(e) ui.ckT[k]=e.value; }); }
+function ckOpen(ws){
+  var lastPlan=D.checkins.filter(function(c){ return c&&c.src==='client'&&Array.isArray(c.nextDays); }).pop();
+  var days=(lastPlan&&lastPlan.nextDays)||(D.reminders&&D.reminders.trainDays)||[];
+  ui.ck2={ws:ws,r:{},days:days.slice()}; ui.ckT={};
+}
+function checkinCard(){
+  if(!D) return '';
+  var ws=ckTarget(); if(!ws) return '';
+  var wk=ckWeekNo(ws), range=fmtDate(ws)+'–'+fmtDate(addDays(ws,6)), done=clientCk(ws);
+  var head='<div class="row-head"><span class="row-title">Weekly check-in</span><span class="muted" style="font-family:var(--mono);font-size:10.5px">Week '+wk+' &middot; '+range+'</span></div>';
+  if(done) return '<div class="card ck-card">'+head+'<p class="rem-p ck-done"><b>&#10003; Sent.</b> '+esc(COACH)+' will go through it before your next call.</p></div>';
+  var st=ckStats(ws), late=ws<weekStart(TODAY);
+  if(!ui.ck2||ui.ck2.ws!==ws) return '<div class="card ck-card">'+head+'<p class="rem-p">'+(late?'Last week’s check-in is still open. ':'')+'Two minutes: four quick ratings, your win, your hardest moment and next week’s plan. '+esc(COACH)+' reads it before your call.</p>'
+    +'<div class="ck-stats">'+ckStatLine(st)+'</div><button class="btn" data-act="ckopen" data-ws="'+ws+'">Start check-in</button></div>';
+  var c=ui.ck2, T=ui.ckT||{}, needKg=st.weightAvg==null;
+  var q=function(label,hint,inner){ return '<div class="ck-q"><div class="ck-q-l">'+label+(hint?'<span>'+hint+'</span>':'')+'</div>'+inner+'</div>'; };
+  var out='<div class="card ck-card">'+head+'<div class="ck-stats">'+ckStatLine(st)+'<br><span class="muted">Worked out from what you logged.</span></div>';
+  if(needKg) out+=q('Weigh-in','no weigh-in logged this week','<input id="ck-kg" type="number" step="0.1" inputmode="decimal" placeholder="kg (optional)" value="'+esc(T.kg||'')+'" aria-label="Weigh-in kg" />');
+  CK_RATE.forEach(function(r){ var v=c.r[r[0]]; out+=q(r[1],r[2],'<div class="ck-rate" role="group" aria-label="'+r[1]+'">'+[1,2,3,4,5].map(function(n){ return '<button type="button" class="'+(v===n?'on':'')+'" data-act="ckrate" data-k="'+r[0]+'" data-v="'+n+'" aria-pressed="'+(v===n)+'">'+n+'</button>'; }).join('')+'</div>'); });
+  out+=q('Win of the week','','<textarea id="ck-win" maxlength="500" placeholder="Best thing this week, big or small">'+esc(T.win||'')+'</textarea>');
+  out+=q('Hardest moment','','<textarea id="ck-str" maxlength="500" placeholder="What got in the way?">'+esc(T.str||'')+'</textarea>');
+  out+=q('Next week: days you can train','tap to choose','<div class="ck-days" role="group">'+WEEKDAYS.map(function(d){ var on=c.days.indexOf(d)>=0; return '<button type="button" class="'+(on?'on':'')+'" data-act="ckday" data-d="'+d+'" aria-pressed="'+on+'">'+d+'</button>'; }).join('')+'</div>');
+  out+=q('Anything coming up?','','<input id="ck-up" maxlength="300" placeholder="Travel, deadlines, events" value="'+esc(T.up||'')+'" />');
+  return out+'<div class="ck-actions"><button class="mini-btn" data-act="cksend">Send to '+esc(COACH)+'</button><button class="ghost-btn" data-act="ckclose">Later</button></div></div>';
+}
+function ckSend(){
+  var c=ui.ck2; if(!c) return; ckKeep(); var T=ui.ckT||{};
+  var miss=CK_RATE.filter(function(r){ return !c.r[r[0]]; }).map(function(r){ return r[1].toLowerCase(); });
+  if(miss.length){ toast('Tap a number for '+miss.join(', ')); return; }
+  var kg=parseFloat(T.kg); if(T.kg&&String(T.kg).trim()&&!(kg>30&&kg<300)){ toast('Weigh-in should be in kg, e.g. 82.4'); return; }
+  if(kg>30&&kg<300) addLog('bodyweight',{date:TODAY,kg:r1(kg),t:nowIso()});
+  var st=ckStats(c.ws), days=WEEKDAYS.filter(function(d){ return c.days.indexOf(d)>=0; });
+  if(st.weightAvg==null&&kg>30&&kg<300) st.weightAvg=r1(kg);
+  addLog('checkins',{id:uid(),src:'client',week:ckWeekNo(c.ws),ws:c.ws,date:TODAY,t:nowIso(),
+    weightAvg:st.weightAvg,sessionsDone:st.sessionsDone,sessionsPlanned:st.sessionsPlanned,foodDays:st.foodDays,kcalAvg:st.kcalAvg,proteinAvg:st.proteinAvg,
+    ratings:{energy:c.r.energy,sleep:c.r.sleep,stress:c.r.stress,hunger:c.r.hunger},
+    win:String(T.win||'').trim().slice(0,500),struggle:String(T.str||'').trim().slice(0,500),
+    nextWeek:addDays(c.ws,7),nextDays:days,upcoming:String(T.up||'').trim().slice(0,300)});
+  ui.ck2=null; ui.ckT=null; toast('Check-in sent to '+COACH);
+}
 function reminderCard(){
   var r=remCfg(); if(!r) return ''; var s=pushState(); if(s==='off'||s==='on') return '';
   var body= s==='homescreen'?'On iPhone, reminders only work from the Home Screen app. In Safari tap Share → Add to Home Screen, then open your dashboard from that icon.'
@@ -1540,7 +1639,7 @@ function planUpdate(o){
       else if(f==='food'){ if(!x.name||!(+x.kcal>=0)){ plan.errors.push('food['+i+'] needs name and kcal'); return; }
         if(D.food.some(function(y){return y.date===x.date&&y.name===x.name&&y.kcal===Math.round(+x.kcal);})){ skip++; return; } out.push({id:uid(),date:x.date,name:String(x.name),kcal:Math.round(+x.kcal),protein:x.protein==null?null:Math.round(+x.protein)}); }
       else if(f==='checkins'){ if(!(+x.week>0)){ plan.errors.push('checkins['+i+'] needs week'); return; }
-        (R.checkins||[]).forEach(function(c){ if(+c.week===+x.week) plan.replaceCk.push(c); }); var c2=clone(x); c2.week=+x.week; out.push(c2); }
+        (R.checkins||[]).forEach(function(c){ if(+c.week===+x.week&&c.src!=='client') plan.replaceCk.push(c); }); var c2=clone(x); c2.week=+x.week; c2.src='coach'; out.push(c2); }
     });
     if(out.length) plan.adds[f]=out;
     if(out.length||skip) plan.summary.push('+'+out.length+' '+f+(skip?' ('+skip+' already there, skipped)':''));
@@ -1552,7 +1651,7 @@ function planUpdate(o){
 function applyPlan(plan){
   var next=clone(R), t=nowIso();
   Object.keys(plan.set).forEach(function(k){ next[k]=plan.set[k]; });
-  if(plan.replaceCk.length){ var weeks=plan.replaceCk.map(function(c){return +c.week;}); next.checkins=(next.checkins||[]).filter(function(c){ return weeks.indexOf(+c.week)<0; }); }
+  if(plan.replaceCk.length){ var weeks=plan.replaceCk.map(function(c){return +c.week;}); next.checkins=(next.checkins||[]).filter(function(c){ return c.src==='client'||weeks.indexOf(+c.week)<0; }); }
   Object.keys(plan.adds).forEach(function(f){ next[f]=(next[f]||[]).concat(plan.adds[f]); });
   next.updatedAt=t; setR(next); render();
   if(!ref) return Promise.resolve();
@@ -1565,6 +1664,18 @@ function applyPlan(plan){
 var coachPlan=null;
 function cp(id){ return document.getElementById(id); }
 function cpMsg(id,html,bad){ var el=cp(id); if(el){ el.innerHTML=html; el.className='cp-msg'+(bad?' bad':''); } }
+/* Coach panel: the client's latest own check-in, so the call can start from it. */
+function renderCoachCheckin(){
+  var el=cp('cp-ck'); if(!el) return; if(!D){ el.innerHTML=''; return; }
+  var mine=D.checkins.filter(function(c){ return c&&c.src==='client'; }), last=mine[mine.length-1], lastWs=addDays(weekStart(TODAY),-7);
+  var dueNote=(dow(TODAY)==='Sun'?clientCk(weekStart(TODAY)):clientCk(lastWs))?'':'<br><span class="muted">'+(dow(TODAY)==='Sun'||dow(TODAY)==='Sat'?'This week’s':'Last week’s')+' check-in isn’t in yet.</span>';
+  if(!last){ el.innerHTML='None yet. Clients fill it in on the Consistency tab, Saturday to Tuesday (due Sunday).'+dueNote; return; }
+  var r=last.ratings||{}, line=function(l,v){ return v?'<br><b>'+l+':</b> '+esc(v):''; };
+  el.innerHTML='<b>Week '+esc(last.week)+'</b> · sent '+esc(fmtDate(last.date))
+    +'<br>'+esc(last.sessionsDone)+'/'+esc(last.sessionsPlanned)+' sessions · food '+esc(last.foodDays)+' days'+(last.proteinAvg!=null?' · protein '+esc(last.proteinAvg)+'g':'')+(last.weightAvg!=null?' · '+esc((+last.weightAvg).toFixed(1))+'kg':'')
+    +'<br>Energy '+esc(r.energy)+' · sleep '+esc(r.sleep)+' · stress '+esc(r.stress)+' · hunger '+esc(r.hunger)+' (of 5)'
+    +line('Win',last.win)+line('Hardest',last.struggle)+line('Next week',(last.nextDays&&last.nextDays.length?last.nextDays.join(', '):'no days picked')+(last.upcoming?' · '+last.upcoming:''))+dueNote;
+}
 function renderCoach(){
   var box=cp('coach'); if(!box) return;
   box.hidden=!COACH_MODE; if(!COACH_MODE) return;
@@ -1573,6 +1684,7 @@ function renderCoach(){
   cp('cp-link').textContent=CID?appUrl(CID):'';
   cp('cp-create-wrap').hidden=!(conn==='missing'||DEMO_KIND);
   cp('cp-update-wrap').hidden=!(exists||DEMO_KIND);
+  renderCoachCheckin();
   renderCoachPhotos();
 }
 function initCoach(){

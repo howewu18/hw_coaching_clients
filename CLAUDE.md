@@ -73,10 +73,30 @@ For on-time nudges, trigger the workflow from an outside scheduler every 10 minu
 GitHub also pauses scheduled workflows after 60 days without a commit to the repo; any commit, or the outside
 scheduler above, keeps it alive.
 
+## Weekly check-in (added 30 Nov 2026)
+
+- Clients fill it in on the Consistency tab. The card shows Saturday–Sunday for the current Mon–Sun week and
+  Monday–Tuesday for last week if it's still open; it's hidden Wednesday–Friday. Due Sunday for everyone.
+- Pre-filled from what they logged (sessions incl. sets, food days, kcal/protein averages, weight average). Asks:
+  weigh-in (only if none that week; saved as a normal weigh-in too), energy/sleep/stress/hunger 1–5 (required),
+  win, hardest moment, next week's training days, anything coming up.
+- Saved as one entry in `checkins` with `src: 'client'`, `ws` (the week's Monday), `week`, `ratings`, `win`,
+  `struggle`, `nextWeek` (following Monday), `nextDays`, `upcoming` plus the numbers.
+- The coach's weekly update writes `src: 'coach'` entries. Re-sending a week replaces only the coach's entry, never
+  the client's. The archive shows both together; the coach panel shows the latest client check-in.
+- The reminder sender uses `nextDays` as that client's training days for `nextWeek` (falls back to `reminders.trainDays`).
+
 ## Other things to know
 
 - Logging a set marks that day's session automatically (entry has `auto: true`); the session button still works and can undo it.
-- Reminder settings are per client (`reminders`: `on`, `foodMid`, `food`, `trainAM`, `train`, `trainDays`); pasting a new
-  set replaces the old one. A client must also tap **Turn on reminders** on their own phone (iPhone: from the Home Screen icon).
+- Reminder settings are per client (`reminders`: `on`, `foodMid`, `food`, `trainAM`, `train`, `trainDays`, `checkin`
+  (Sunday time, default 18:00, or false), `summary` (false turns off the Sunday praise summary), `quiet` (false turns off
+  the gone-quiet nudge)); pasting a new set replaces the old one. A client must also tap **Turn on reminders** on their own
+  phone (iPhone: from the Home Screen icon).
+- Nudges beyond food/training: Sunday check-in + weekly summary (one message), Monday noon "last week's check-in still
+  open", and "still with me?" when nothing was logged yesterday, the day before or today (from 11am, at most every 3 days;
+  it replaces that run's daily nudges). Coach-entered data never counts as the client being active.
+- Howe's nightly digest comes from the "Food photo check + client digest (night)" scheduled Claude task
+  (`photos.py digest`, read-only), not from this repo.
 - Two scheduled Claude tasks ("Food photo check") draft calorie estimates through Firestore's REST API. Their client list
   is typed into the task prompt, so a new client must be added there by hand.

@@ -5,7 +5,9 @@ const fails = []; const ok = (c, m) => { if (!c) fails.push(m); console.log((c ?
 /* Brisbane is UTC+10 all year, so local HH:MM on a date is easy to build. 2026-11-09 is a Monday. */
 const at = (date, hhmm) => new Date(date + 'T' + hhmm + ':00+10:00');
 const REM = { on: true, foodMid: '12:30', food: '20:00', trainAM: '07:30', train: '20:30', trainDays: ['Mon', 'Wed', 'Fri'] };
-const base = (over) => Object.assign({ reminders: REM, push: { tokens: ['t1'], tz: 'Australia/Brisbane' }, food: [], sessions: [], liftLog: [], photos: [], holidays: [] }, over || {});
+/* a weigh-in on Sunday 8 Nov keeps these clients 'active', so the gone-quiet nudge stays out of the older checks */
+const REM0 = Object.assign({}, REM, { checkin: false }); /* the daily-nudge checks below run with the weekly check-in nudges off */
+const base = (over) => Object.assign({ reminders: REM0, push: { tokens: ['t1'], tz: 'Australia/Brisbane' }, food: [], sessions: [], liftLog: [], photos: [], holidays: [], bodyweight: [{ date: '2026-11-08', kg: 80 }] }, over || {});
 const due = (doc, d, t) => S.dueReminders(doc, at(d, t)).due.join(',');
 const MON = '2026-11-09', TUE = '2026-11-10';
 
@@ -30,11 +32,11 @@ const MON = '2026-11-09', TUE = '2026-11-10';
   ok(due(base({ sessions: [{ date: MON, day: 'a' }] }), MON, '20:45') === 'food', 'session logged today: no training nudge');
   ok(due(base({ liftLog: [{ date: MON, lift: 'bench', weight: 60, reps: 8 }] }), MON, '20:45') === 'food', 'a set logged today counts as trained even without the session button');
   ok(due(base({ holidays: [{ from: '2026-11-08', to: '2026-11-10' }] }), MON, '13:31') === '', 'nothing on holiday dates');
-  ok(due(base({ reminders: Object.assign({}, REM, { on: false }) }), MON, '13:31') === '', 'reminders off: nothing');
+  ok(due(base({ reminders: Object.assign({}, REM0, { on: false }) }), MON, '13:31') === '', 'reminders off: nothing');
   ok(due(base({ push: { tokens: [] } }), MON, '13:31') === '', 'no device registered: nothing');
-  ok(due(base({ reminders: { on: true, food: '20:00', foodMid: false, train: false, trainAM: false, trainDays: ['Mon'] } }), MON, '20:10') === 'food', 'false switches a nudge off');
-  ok(due(base({ reminders: { on: true, trainDays: ['Mon'] } }), MON, '18:05') === 'train' && due(base({ reminders: { on: true } }), MON, '20:05') === 'food', 'defaults: food 8pm, training 6pm, no midday/morning');
-  ok(due(base({ reminders: { on: true, foodMid: '12:30', food: false } }), MON, '17:29') === 'foodMid' && due(base({ reminders: { on: true, foodMid: '12:30', food: false } }), MON, '17:30') === '', 'midday nudge with no evening partner lasts 5 hours');
+  ok(due(base({ reminders: { on: true, food: '20:00', foodMid: false, train: false, trainAM: false, trainDays: ['Mon'], checkin: false } }), MON, '20:10') === 'food', 'false switches a nudge off');
+  ok(due(base({ reminders: { on: true, trainDays: ['Mon'] } }), MON, '18:05') === 'train,checkinLate' && due(base({ reminders: { on: true } }), TUE, '20:05') === 'food', 'defaults: food 8pm, training 6pm, Monday late check-in on, no midday/morning');
+  ok(due(base({ reminders: { on: true, foodMid: '12:30', food: false } }), TUE, '17:29') === 'foodMid' && due(base({ reminders: { on: true, foodMid: '12:30', food: false } }), TUE, '17:30') === '', 'midday nudge with no evening partner lasts 5 hours');
   ok(due(base({ reminders: { on: true, food: '23:00' } }), MON, '23:30') === 'food' && due(base({ reminders: { on: true, food: '23:00' } }), TUE, '00:05') === '', 'a time set after 10:30pm still gets one hour');
   // --- time zone: a Sydney client (UTC+11 in November) ---
   const syd = base({ push: { tokens: ['t1'], tz: 'Australia/Sydney' } });
@@ -42,6 +44,42 @@ const MON = '2026-11-09', TUE = '2026-11-10';
   ok(S.localParts(at(MON, '23:30'), 'Australia/Sydney').date === TUE && S.localParts(at(MON, '23:30'), 'Not/AZone').date === MON, 'local date per zone; unknown zone falls back to Brisbane');
   // --- one combined notification ---
   ok(S.messageFor(['food']).body === 'Nothing logged yet today.' && /food log.*no session/i.test(S.messageFor(['food', 'train']).body) && S.messageFor(['foodMid', 'trainAM']).title === 'Today', 'several due nudges become one message');
+
+  // --- weekly check-in, weekly summary, gone quiet (added 30 Nov 2026) ---
+  const SUN = '2026-11-15', MON2 = '2026-11-16', WS = '2026-11-09';
+  const wk = (over) => base(Object.assign({ reminders: REM, goal: { startDate: '2026-10-12' }, program: { perWeek: 3 }, targets: { protein: 150 },
+    food: ['09', '10', '11', '12', '13', '14', '15'].map(d => ({ date: '2026-11-' + d, name: 'x', kcal: 600, protein: 152 })),
+    sessions: [{ date: '2026-11-09', day: 'a' }, { date: '2026-11-11', day: 'b' }], liftLog: [{ date: '2026-11-13', lift: 'bench' }] }, over || {}));
+  ok(due(wk(), SUN, '17:59') === '' && due(wk(), SUN, '18:00') === 'checkin,summary', 'Sunday 6pm: check-in due plus the weekly summary');
+  ok(due(wk(), SUN, '22:29') === 'checkin,summary' && due(wk(), SUN, '22:30') === '', 'Sunday nudges valid until 10:30pm');
+  const done = { checkins: [{ src: 'client', ws: WS, week: 5, date: SUN }] };
+  ok(due(wk(done), SUN, '19:00') === 'summary', 'check-in already done: summary only');
+  ok(due(wk({ checkins: [{ week: 5, date: SUN, wins: 'x' }] }), SUN, '19:00') === 'checkin,summary', 'a coach-written check-in does not count as the client’s');
+  ok(due(wk({ reminders: Object.assign({}, REM, { checkin: '17:00' }) }), SUN, '17:05') === 'checkin,summary', 'check-in time is adjustable (reminders.checkin)');
+  ok(due(wk({ reminders: Object.assign({}, REM, { checkin: false, summary: false }) }), SUN, '19:00') === '', 'checkin:false and summary:false switch them off');
+  let st = S.dueReminders(wk(), at(SUN, '18:30')).stats;
+  ok(st.sessions === 3 && st.planned === 3 && st.foodDays === 7 && st.days === 7 && st.protein === 152, 'week stats: 3/3 sessions (a set counts), 7/7 food days, protein avg 152');
+  let m = S.messageFor(['checkin', 'summary'], { stats: st });
+  ok(m.title === 'Your week' && /^Strong week: 3\/3 sessions · food logged 7 of 7 days · protein avg 152g, on target\. Your check-in is ready/.test(m.body), 'summary + check-in become one praise-first message: ' + m.body);
+  st = S.dueReminders(wk({ sessions: [], liftLog: [], food: [{ date: '2026-11-14', protein: 90 }] }), at(SUN, '18:30')).stats;
+  ok(/^Your week: food logged 1 of 7 days · protein avg 90g\.$/.test(S.praise(st)), 'a weak week is stated plainly, no false praise: ' + S.praise(st));
+  ok(due(wk({ food: [], sessions: [], liftLog: [], bodyweight: [], photos: [] }), SUN, '19:00') === 'foodMid,checkin,quiet', 'nothing logged all week: no summary, gone-quiet instead');
+  ok(due(wk(), MON2, '11:59') === 'trainAM' && due(wk(), MON2, '12:00') === 'trainAM,checkinLate', 'Monday noon: last week’s check-in still open');
+  ok(due(wk(done), MON2, '12:30') === 'foodMid,trainAM', 'late nudge skipped once the check-in is in');
+  ok(due(wk({ goal: { startDate: MON2 } }), MON2, '12:30') === 'foodMid,trainAM', 'no late nudge for a client who started this week');
+  // gone quiet
+  const q = base({ bodyweight: [{ date: '2026-11-06', kg: 80 }], goal: { startDate: '2026-10-12' } });
+  ok(due(q, MON, '10:59') === 'trainAM' && /quiet/.test(due(q, MON, '11:00')), 'nothing logged Sat, Sun or today: gone-quiet from 11am');
+  ok(due(base({ bodyweight: [{ date: '2026-11-07', kg: 80 }], goal: { startDate: '2026-10-12' } }), MON, '11:30') === 'trainAM', 'active on Saturday: not quiet yet');
+  ok(due(Object.assign(q, { push: { tokens: ['t1'], tz: 'Australia/Brisbane', sent: { quiet: '2026-11-07' } } }), MON, '11:30') === 'trainAM', 'at most one gone-quiet nudge every 3 days');
+  ok(due(base({ bodyweight: [{ date: '2026-11-06', kg: 80, src: 'coach' }], goal: { startDate: '2026-10-12' } }), MON, '11:30').includes('quiet'), 'a coach-entered weigh-in does not count as the client being active');
+  ok(due(base({ bodyweight: [], goal: { startDate: '2026-11-08' } }), MON, '11:30') === 'trainAM', 'no gone-quiet in a client’s first 3 days');
+  ok(due(base({ bodyweight: [{ date: '2026-11-06', kg: 80 }], reminders: Object.assign({}, REM0, { quiet: false }) }), MON, '11:30') === 'trainAM', 'quiet:false switches it off');
+  ok(S.messageFor(['quiet', 'trainAM', 'foodMid']).title === 'Still with me?', 'gone-quiet replaces the daily nudges in the same run (they are still marked sent)');
+  // the client's own plan for the week
+  const planned = base({ checkins: [{ src: 'client', ws: '2026-11-02', nextWeek: MON, nextDays: ['Tue', 'Thu'] }] });
+  ok(due(planned, MON, '08:00') === '' && due(planned, TUE, '08:00') === 'trainAM', 'training nudges follow the days the client picked in their check-in');
+  ok(due(base({ checkins: [{ src: 'client', ws: '2026-10-26', nextWeek: '2026-11-02', nextDays: ['Tue'] }] }), MON, '08:00') === 'trainAM', 'an old week’s plan is ignored (falls back to the coach’s days)');
 
   // --- the full run, with a pretend Firebase ---
   function fakeAdmin(docs, failCodes) {

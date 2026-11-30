@@ -15,12 +15,14 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
 (async () => {
   const BASE = 'http://127.0.0.1:' + srv.address().port + '/', KEY = 'clients_v2/jordan-t3st99', TODAY = ymd(new Date());
   const b = await chromium.launch();
-  async function mk(init) {
-    const ctx = await b.newContext({ viewport: { width: 393, height: 852 } });
+  async function mk(init, clockAt) {
+    const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, timezoneId: 'Australia/Brisbane' });
     await ctx.route(/fonts\.(googleapis|gstatic)/, r => r.abort());
     for (const n of ['app', 'firestore', 'messaging']) await ctx.route(new RegExp('gstatic\\.com/firebasejs/.*firebase-' + n + '\\.js'), r => r.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(path.join(__dirname, 'fakes', 'firebase-' + n + '.js'), 'utf8') }));
     if (init) await ctx.addInitScript(init);
-    const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message)); return { ctx, p };
+    const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    if (clockAt) await p.clock.install({ time: new Date(clockAt) });
+    return { ctx, p };
   }
   const doc = p => p.evaluate(k => window.__FS.docs[k], KEY);
   const docs = p => p.evaluate(() => window.__FS.docs);
@@ -90,6 +92,49 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   await update(p, { set: { reminders: { on: true, food: '20:00' } } });
   await p.click('[data-act="pushon"]'); await p.waitForTimeout(700);
   d = await doc(p); ok(/Error: .*token-subscribe-failed/.test(await p.textContent('.rem-card')) && /token-subscribe-failed/.test((d.push || {}).lastError || '') && !((d.push || {}).tokens || []).length, 'a failure shows the real error on the card and saves it for remote diagnosis');
+  await ctx.close();
+
+  // ---- 7. weekly check-in (added 30 Nov 2026). Fixture client started Tue 27 Oct, so the week of 23 Nov is week 5. ----
+  ({ ctx, p } = await mk(null, '2026-11-29T10:00:00+10:00')); await create(p);   // Sunday
+  await p.evaluate(k => window.__FS.remote(k, { food: [{ id: 'f1', date: '2026-11-24', name: 'x', kcal: 2000, protein: 150 }, { id: 'f2', date: '2026-11-25', name: 'y', kcal: 2200, protein: 170 }],
+    sessions: [{ date: '2026-11-24', day: 'a' }] }), KEY);
+  await p.click('[data-t="consistency"]').catch(() => {}); await p.waitForTimeout(300);
+  let card = await p.textContent('.ck-card');
+  ok(/Week 5/.test(card) && /1\/3 sessions/.test(card) && /food logged 2\/7 days/.test(card) && /protein avg 160g/.test(card) && /no weigh-in yet/.test(card), 'Sunday: check-in card with this week’s numbers pre-filled: ' + card.replace(/\s+/g, ' ').slice(0, 160));
+  await p.click('[data-act="ckopen"]'); await p.waitForTimeout(200);
+  ok(!!(await p.$('#ck-kg')), 'no weigh-in this week, so the form asks for one');
+  await p.fill('#ck-win', 'Hit every protein target'); await p.click('[data-act="ckrate"][data-k="energy"][data-v="4"]'); await p.waitForTimeout(150);
+  ok((await p.inputValue('#ck-win')) === 'Hit every protein target' && (await p.getAttribute('[data-act="ckrate"][data-k="energy"][data-v="4"]', 'aria-pressed')) === 'true', 'tapping a rating keeps what was typed');
+  await p.click('[data-act="cksend"]'); await p.waitForTimeout(200);
+  d = await doc(p); ok(!(d.checkins || []).length && /Tap a number for sleep, stress, hunger/.test(await p.textContent('#toast')), 'all four ratings are required');
+  for (const [k, v] of [['sleep', 3], ['stress', 2], ['hunger', 3]]) { await p.click(`[data-act="ckrate"][data-k="${k}"][data-v="${v}"]`); await p.waitForTimeout(80); }
+  await p.fill('#ck-str', 'Late work nights'); await p.click('[data-act="ckday"][data-d="Tue"]'); await p.click('[data-act="ckday"][data-d="Thu"]'); await p.waitForTimeout(80);
+  await p.fill('#ck-up', 'Away Saturday'); await p.fill('#ck-kg', '87.5');
+  await p.click('[data-act="cksend"]'); await p.waitForTimeout(400);
+  d = await doc(p); const ck = (d.checkins || []).find(c => c.src === 'client');
+  ok(ck && ck.week === 5 && ck.ws === '2026-11-23' && ck.date === '2026-11-29' && ck.nextWeek === '2026-11-30' && JSON.stringify(ck.nextDays) === '["Tue","Thu"]', 'check-in saved for week 5 with next week’s days (Tue, Thu)');
+  ok(ck && JSON.stringify(ck.ratings) === '{"energy":4,"sleep":3,"stress":2,"hunger":3}' && ck.win === 'Hit every protein target' && ck.struggle === 'Late work nights' && ck.upcoming === 'Away Saturday', 'ratings and answers saved');
+  ok(ck && ck.sessionsDone === 1 && ck.foodDays === 2 && ck.proteinAvg === 160 && ck.weightAvg === 87.5 && d.bodyweight.some(b => b.date === '2026-11-29' && b.kg === 87.5), 'numbers saved with it; the weigh-in is also logged as a normal weigh-in');
+  ok(/Sent\./.test(await p.textContent('.ck-card')), 'card turns into "Sent"');
+  await p.click('.ck-head[data-w="5"]'); await p.waitForTimeout(150);
+  let arch = await p.textContent('.ck-week'); ok(/Week 5 ✓/.test(arch) && /Your win: Hit every protein target/.test(arch) && /Planned next: Tue, Thu · Away Saturday/.test(arch), 'the check-in shows in the client’s archive');
+  ok(/Week 5/.test(await p.textContent('#cp-ck')) && /Hit every protein target/.test(await p.textContent('#cp-ck')), 'coach panel shows the client’s latest check-in');
+  ok(await update(p, { add: { checkins: [{ week: 5, date: '2026-11-30', weightAvg: 87.5, sessionsDone: 1, sessionsPlanned: 3, wins: 'Protein nailed', flags: 'Two sessions missed', focus: 'Book Tue and Thu in the calendar' }] } }), 'coach weekly update for the same week applies');
+  d = await doc(p); ok(d.checkins.filter(c => c.week === 5).length === 2 && d.checkins.some(c => c.src === 'client') && d.checkins.some(c => c.src === 'coach' && c.wins === 'Protein nailed'), 'the coach’s update sits beside the client’s check-in and never replaces it');
+  ok(await update(p, { add: { checkins: [{ week: 5, date: '2026-11-30', wins: 'Protein nailed again' }] } }), 'resending the coach’s week works');
+  d = await doc(p); ok(d.checkins.filter(c => c.week === 5).length === 2 && d.checkins.some(c => c.src === 'client') && d.checkins.some(c => c.wins === 'Protein nailed again') && !d.checkins.some(c => c.wins === 'Protein nailed'), 'resending replaces only the coach’s entry');
+  await p.click('.ck-head[data-w="5"]').catch(() => {}); await p.waitForTimeout(100); if (!/Your win/.test(await p.textContent('.ck-week'))) { await p.click('.ck-head[data-w="5"]'); await p.waitForTimeout(100); }
+  arch = await p.textContent('.ck-week'); ok(/Your win/.test(arch) && /Wins: Protein nailed again/.test(arch), 'archive shows both the client’s answers and the coach’s notes for that week');
+  ok(!(await update(p, { set: { reminders: { on: true, checkin: '6pm' } } })), 'reminders: a bad check-in time is blocked');
+  ok(await update(p, { set: { reminders: { on: true, food: '20:00', checkin: '17:00', summary: false, quiet: true } } }), 'reminders: checkin / summary / quiet settings accepted');
+  ok(p.errs.length === 0, 'check-in flow: no JavaScript errors ' + p.errs.join(' | '));
+  await ctx.close();
+  ({ ctx, p } = await mk(null, '2026-12-01T09:00:00+10:00')); await create(p);   // Tuesday: last week still open
+  card = await p.textContent('.ck-card').catch(() => '');
+  ok(/Last week’s check-in is still open/.test(card) && /Week 5/.test(card), 'Tuesday: last week’s check-in can still be done');
+  await ctx.close();
+  ({ ctx, p } = await mk(null, '2026-12-02T09:00:00+10:00')); await create(p);   // Wednesday
+  ok(!(await p.$('.ck-card')), 'mid-week: no check-in card');
   await ctx.close();
 
   await b.close(); srv.close();
