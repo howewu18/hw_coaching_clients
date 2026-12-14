@@ -137,6 +137,17 @@ const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0
   ok(!(await p.$('.ck-card')), 'mid-week: no check-in card');
   await ctx.close();
 
+  // ---- charts: the average line stays in one piece across normal logging gaps ----
+  ({ ctx, p } = await mk(null, '2026-11-24T12:00:00+10:00')); await create(p);   // weigh-ins on 27 Oct (start), 10 Nov, 24 Nov: 14 days apart
+  ok(await update(p, { add: { bodyweight: [{ date: '2026-11-10', kg: 87.6 }, { date: '2026-11-24', kg: 87.1 }] } }), 'charts: two more weigh-ins, 14 days apart, applied');
+  await p.goto(BASE + '?c=jordan-t3st99'); await p.waitForSelector('.tc'); await p.waitForTimeout(400);
+  const avgPaths = await p.$$eval('.tc', e => e[0].querySelectorAll('svg path[stroke-width="3"]').length);
+  ok(avgPaths === 1, 'weigh-in chart: the 7-day average is one continuous line across 14-day gaps (found ' + avgPaths + ')');
+  const dotOp = await p.$$eval('.tc', e => { const c = e[0].querySelector('svg circle[r="2.2"]'); return c ? c.getAttribute('opacity') : '1'; });
+  ok(parseFloat(dotOp) <= 0.3, 'weigh-in chart: daily dots are faint behind the average (opacity ' + dotOp + ')');
+  ok(p.errs.length === 0, 'charts: no JavaScript errors ' + p.errs.join(' | '));
+  await ctx.close();
+
   await b.close(); srv.close();
   console.log(fails.length ? 'FAILS: ' + fails.join(' | ') : 'ALL PASS'); process.exit(fails.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

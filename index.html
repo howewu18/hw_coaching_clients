@@ -922,7 +922,7 @@ function buildBodyweight(){
     +'</div><div class="ledger-ends"><span>'+start+'kg start</span><span class="goal">goal '+goal+'kg &middot; '+(toGo>0.05?toGo.toFixed(1)+' to go':'reached')+'</span></div></div>'
     +'<div class="chart-card"><div class="chart-head"><span class="chart-title">Weigh-ins</span>'+seg('bw',['1M','3M','6M','ALL'])+'</div>'+bwTrend()
     +tchart({from:from,to:TODAY,h:180,yfmt:function(v){return v.toFixed(0);},
-      series:[{type:'dots',pts:dots,color:'var(--gain)',r:2.4,op:.4,name:'Weigh-in',fmt:kgf},{type:'line',pts:avgLine,color:'var(--gain)',w:2.4,end:true,gap:6,area:true,name:'7-day avg',fmt:kgf,endLabel:function(v){ return v.toFixed(1); }}],bands:holBands(),refs:refs,vlines:[]})
+      series:[{type:'dots',pts:dots,color:'var(--gain)',r:2.2,op:.28,name:'Weigh-in',fmt:kgf},{type:'line',pts:avgLine,color:'var(--gain)',w:3,end:true,gap:28,area:true,name:'7-day avg',fmt:kgf,endLabel:function(v){ return v.toFixed(1); }}],bands:holBands(),refs:refs,vlines:[]})
     +'<div class="legend"><span><i style="background:var(--gain);opacity:.45"></i>weigh-in</span><span><i style="background:var(--gain)"></i>7-day average</span></div></div>'
     +'<div class="stats"><div class="stat"><div class="stat-v num">'+(last7!=null?last7.toFixed(1):'—')+'</div><div class="stat-l">7-day avg</div></div>'
     +'<div class="stat"><div class="stat-v num '+(chg==null?'':(chg*DIR()>0?'pos':'neg'))+'">'+(chg!=null?sign(chg):'—')+'</div><div class="stat-l">vs 4 wks ago</div></div>'
@@ -947,7 +947,7 @@ function buildBodyweightBand(){
     +'</div><div class="ledger-ends"><span>'+start+'kg start</span><span class="goal">hold '+lo+'–'+hi+'kg</span></div></div>'
     +'<div class="chart-card"><div class="chart-head"><span class="chart-title">Weigh-ins</span>'+seg('bw',['1M','3M','6M','ALL'])+'</div>'+bwTrend()
     +tchart({from:from,to:TODAY,h:180,yfmt:function(v){return v.toFixed(0);},
-      series:[{type:'dots',pts:dots,color:'var(--gain)',r:2.4,op:.4,name:'Weigh-in',fmt:kgf},{type:'line',pts:avgLine,color:'var(--gain)',w:2.4,end:true,gap:6,area:true,name:'7-day avg',fmt:kgf,endLabel:function(v){ return v.toFixed(1); }}],bands:holBands(),refs:refs,vlines:[]})
+      series:[{type:'dots',pts:dots,color:'var(--gain)',r:2.2,op:.28,name:'Weigh-in',fmt:kgf},{type:'line',pts:avgLine,color:'var(--gain)',w:3,end:true,gap:28,area:true,name:'7-day avg',fmt:kgf,endLabel:function(v){ return v.toFixed(1); }}],bands:holBands(),refs:refs,vlines:[]})
     +'<div class="legend"><span><i style="background:var(--gain);opacity:.45"></i>weigh-in</span><span><i style="background:var(--gain)"></i>7-day average</span><span><i style="background:var(--ink-2)"></i>your range</span></div></div>'
     +'<div class="stats"><div class="stat"><div class="stat-v num">'+(last7!=null?last7.toFixed(1):'—')+'</div><div class="stat-l">7-day avg</div></div>'
     +'<div class="stat"><div class="stat-v num">'+(chg!=null?sign(chg):'—')+'</div><div class="stat-l">vs 4 wks ago</div></div>'
@@ -984,7 +984,7 @@ function buildFuel(){
   else { if(t.kcal>=kt-100){ meterCls=' hit'; right='<b>target hit</b>'; } else right='<b>'+(kt-t.kcal).toLocaleString()+'</b> to go'; }
   var first=D.food.length?D.food[0].date:D.goal.startDate, from=rangeFrom('fuel',first<D.goal.startDate?first:D.goal.startDate), ser=fuelSeries(from,TODAY);
   var done=ser.filter(function(x){return x.kcal!=null&&!x.partial;});
-  function rolling(key){ var o=[]; ser.forEach(function(x,i){ var win=ser.slice(Math.max(0,i-6),i+1).filter(function(y){return y[key]!=null&&!y.partial;}); if(win.length>=3) o.push([x.date,Math.round(avg(win.map(function(y){return y[key];})))]); }); return o; }
+  function rolling(key){ var o=[]; ser.forEach(function(x,i){ var win=ser.slice(Math.max(0,i-6),i+1).filter(function(y){return y[key]!=null&&!y.partial;}); if(win.length>=2) o.push([x.date,Math.round(avg(win.map(function(y){return y[key];})))]); }); return o; }
   var roll=rolling('kcal'), proll=rolling('p');
   var a7=avg(fuelSeries(addDays(TODAY,-7),addDays(TODAY,-1)).filter(function(x){return x.kcal!=null;}).map(function(x){return x.kcal;}));
   var w30=addDays(TODAY,-30)<D.goal.startDate?D.goal.startDate:addDays(TODAY,-30), span=Math.max(1,diffDays(w30,TODAY));
@@ -1006,13 +1006,13 @@ function buildFuel(){
     +'<div class="stats"><div class="stat"><div class="stat-v num">'+(a7?k(a7):'—')+'</div><div class="stat-l">7-day avg kcal</div></div><div class="stat"><div class="stat-v num">'+hitPct+'</div><div class="stat-l">days on target</div></div><div class="stat"><div class="stat-v num">'+(p30?Math.round(p30)+'g':'—')+'</div><div class="stat-l">avg protein</div></div><div class="stat"><div class="stat-v num">'+a30.length+'/'+Math.min(30,span)+'</div><div class="stat-l">days logged</div></div></div>'
     +'<div class="chart-card"><div class="chart-head"><span class="chart-title">Calories</span>'+seg('fuel',['30D','90D','ALL'])+'</div>'+fuelTrend()
     +tchart({from:cFrom,to:addDays(TODAY,1),h:170,yMin:yMin,yfmt:function(v){return k(v);},
-      series:[{type:'bars',name:'Calories',fmt:function(v){ return Math.round(v).toLocaleString()+' kcal'; },pts:done.map(function(x){return [x.date,x.kcal];}),color:'var(--gain)',op:.55,wf:.72,colorFn:function(p){ return onTarget(p[1])?'var(--gold)':(cut&&p[1]>kt+100?'var(--behind)':'var(--gain)'); }},
+      series:[{type:'bars',name:'Calories',fmt:function(v){ return Math.round(v).toLocaleString()+' kcal'; },pts:done.map(function(x){return [x.date,x.kcal];}),color:'var(--gain)',op:.36,wf:.72,colorFn:function(p){ return onTarget(p[1])?'var(--gold)':(cut&&p[1]>kt+100?'var(--behind)':'var(--gain)'); }},
               {type:'bars',name:'Today so far',fmt:function(v){ return Math.round(v).toLocaleString()+' kcal'; },pts:today.map(function(x){return [x.date,x.kcal];}),color:'var(--ink-3)',op:.45,wf:.72},
-              {type:'line',name:'7-day avg',fmt:function(v){ return Math.round(v).toLocaleString()+' kcal'; },pts:roll,color:'var(--gain)',w:2.4,end:true,gap:3}],
+              {type:'line',name:'7-day avg',fmt:function(v){ return Math.round(v).toLocaleString()+' kcal'; },pts:roll,color:'var(--gain)',w:3,end:true,gap:7}],
       refs:[{v:kt,label:(cut?'max ':'target ')+k(kt),color:'var(--gold)'}],bands:holBands()})
     +'<div class="legend"><span><i style="background:var(--gold);opacity:.7"></i>on target ('+band+')</span>'+(cut?'<span><i style="background:var(--behind);opacity:.6"></i>over</span>':'')+'<span><i style="background:var(--gain)"></i>7-day avg</span>'+(today.length?'<span><i style="background:var(--ink-3);opacity:.6"></i>today so far</span>':'')+'</div></div>'
     +'<div class="chart-card"><div class="chart-head"><span class="chart-title">Protein</span></div>'+protTrend()
-    +tchart({from:cFrom,to:addDays(TODAY,1),h:120,yfmt:function(v){return Math.round(v)+'g';},series:[{type:'dots',name:'Protein',fmt:function(v){ return Math.round(v)+'g'; },pts:done.concat(today).map(function(x){return [x.date,x.p];}),color:'var(--ink-3)',r:2.4,op:.7},{type:'line',name:'7-day avg',fmt:function(v){ return Math.round(v)+'g'; },pts:proll,color:'var(--gain)',w:2.4,end:true,gap:3}],refs:[{v:pt,label:pt+'g',color:'var(--gold)'}],bands:holBands()})
+    +tchart({from:cFrom,to:addDays(TODAY,1),h:120,yfmt:function(v){return Math.round(v)+'g';},series:[{type:'dots',name:'Protein',fmt:function(v){ return Math.round(v)+'g'; },pts:done.concat(today).map(function(x){return [x.date,x.p];}),color:'var(--ink-3)',r:2.2,op:.4},{type:'line',name:'7-day avg',fmt:function(v){ return Math.round(v)+'g'; },pts:proll,color:'var(--gain)',w:3,end:true,gap:7}],refs:[{v:pt,label:pt+'g',color:'var(--gold)'}],bands:holBands()})
     +'</div>';
 }
 function buildArchive(){
